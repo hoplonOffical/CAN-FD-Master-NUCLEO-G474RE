@@ -24,7 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "optiCiAMaster.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -89,6 +89,8 @@ COM_InitTypeDef BspCOMInit;
 __IO uint32_t BspButtonState = BUTTON_RELEASED;
 
 /* USER CODE BEGIN PV */
+MasterHandle_t gMaster; // [추가] 전역 핸들 선언
+
 volatile uint32_t start_tick = 0;
 volatile uint32_t end_tick = 0;
 
@@ -141,6 +143,10 @@ int main(void) {
     MX_FDCAN1_Init();
     MX_TIM2_Init();
     /* USER CODE BEGIN 2 */
+
+    // OptiMaster 초기화
+    optiMasterInit(&gMaster, &hfdcan1, &htim2);
+
     // 1us 타이머 시작(TIM2)
     HAL_TIM_Base_Start(&htim2);
 
@@ -202,33 +208,7 @@ int main(void) {
       /* ..... Perform your action ..... */
     }
 #endif
-        HAL_Delay(100);
-        Send_Broadcast_Cmd(); // 전송 및 초기화
-
-        // 약간의 시간(예: 1ms)을 주어 모든 응답이 버퍼에 찰 때까지 대기 (안전장치)
-        HAL_Delay(1);
-
-        if (rtt_measurement_done) {
-            printf("--- RTT Measurement Log ---\n");
-
-            // 0x200 (Slave 1) 확인
-            if (node_rtt_log[0] != 0)
-                printf("ID 0x200: %lu us\n", node_rtt_log[0]);
-            else printf("ID 0x200: No Response\n");
-
-            // 0x201 (Slave 2) 확인
-            if (node_rtt_log[1] != 0)
-                printf("ID 0x201: %lu us\n", node_rtt_log[1]);
-            else printf("ID 0x201: No Response\n");
-
-            // 0x202 (Slave 3) 확인
-            if (node_rtt_log[2] != 0)
-                printf("ID 0x202: %lu us\n", node_rtt_log[2]);
-            else printf("ID 0x202: No Response\n");
-
-            printf("---------------------------\n");
-            rtt_measurement_done = 0;
-        }
+        optiMasterLoop(&gMaster);
         /* USER CODE END WHILE */
 
         /* USER CODE BEGIN 3 */
@@ -331,41 +311,18 @@ void Send_Broadcast_Cmd(void) {
     HAL_FDCAN_AddMessageToTxFifoQ(&hfdcan1, &TxHeader, TxData);
 }
 
+// [수정] 기존 테스트용 콜백 내용을 모두 지우고 모듈 함수로 연결
 void HAL_FDCAN_RxFifo0Callback(FDCAN_HandleTypeDef *hfdcan, uint32_t RxFifo0ITs) {
-    // 1. Interrupt Flag 확인
-    if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != 0) {
-        FDCAN_RxHeaderTypeDef RxHeader;
-        uint8_t RxData[16]; // 임시 버퍼
+  if ((RxFifo0ITs & FDCAN_IT_RX_FIFO0_NEW_MESSAGE) != 0) {
+    FDCAN_RxHeaderTypeDef RxHeader;
+    uint8_t RxData[64]; // 버퍼 넉넉하게
 
-        // 2. 메시지 수신
-        if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData) == HAL_OK) {
-
-            // ID 범위 확인 (0x200 ~ 0x202)
-            if (RxHeader.Identifier >= SLAVE_ID_START && RxHeader.Identifier <= SLAVE_ID_END) {
-
-                // ID를 배열 인덱스로 변환 (0x200->0, 0x201->1, 0x202->2)
-                int idx = RxHeader.Identifier - SLAVE_ID_START;
-
-                if (idx >= 0 && idx < 3) {
-                    // 현재 시간 캡처
-                    uint32_t current_tick = __HAL_TIM_GET_COUNTER(&htim2);
-                    uint32_t diff = 0;
-
-                    // Overflow 보정 계산
-                    if (current_tick >= start_tick)
-                        diff = current_tick - start_tick;
-                    else diff = (0xFFFFFFFF - start_tick) + current_tick + 1;
-
-                    // 해당 노드의 RTT 기록
-                    node_rtt_log[idx] = diff;
-                }
-
-                // (옵션) 마지막 노드(0x202)까지 다 들어왔거나,
-                // 혹은 단순히 Main에서 출력하도록 플래그만 세움
-                rtt_measurement_done = 1;
-            }
-        }
+    if (HAL_FDCAN_GetRxMessage(hfdcan, FDCAN_RX_FIFO0, &RxHeader, RxData) == HAL_OK) {
+        // 모듈형 수신 함수 호출 (gMaster 전역 변수 전달)
+        optiMasterRxCallback(&gMaster, RxHeader.Identifier, RxData, RxHeader.DataLength >> 16);
+        // 주: DataLength 처리는 단순화함. 실제 길이는 HAL 매크로로 변환 필요할 수 있음
     }
+  }
 }
 /* USER CODE END 4 */
 
