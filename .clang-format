@@ -1,0 +1,38 @@
+# 상위 폴더 설정 상속
+BasedOnStyle: InheritParentConfig
+
+# .clang-format (Eclipse XML 동기화 버전)
+BasedOnStyle: LLVM
+Language: Cpp
+
+# 들여쓰기 및 줄 너비 (XML: tabulation.size=4, lineSplit=100)
+IndentWidth: 4
+UseTab: Never
+ColumnLimit: 100
+
+# 중괄호 정책 (XML: 모든 항목 end_of_line)
+BreakBeforeBraces: Custom
+BraceWrapping:
+  AfterClass: false
+  AfterControlStatement: false
+  AfterEnum: false
+  AfterFunction: false    # XML의 end_of_line 설정을 위해 false로 수정
+  AfterNamespace: false
+  AfterStruct: false
+  AfterUnion: false
+  BeforeElse: false
+  BeforeWhile: false
+  IndentBraces: false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
+
+# 제어문 및 케이스 설정
+IndentCaseLabels: true
+AllowShortIfStatementsOnASingleLine: true # XML: keep_imple_if_on_one_line 대응
+
+# 공백 설정 (XML: insert_space_before_opening_paren 대응)
+SpaceBeforeParens: ControlStatements
+SpaceAfterCStyleCast: true
+SpaceBeforeAssignmentOperators: true
+SpaceAfterAssignmentOperators: true
